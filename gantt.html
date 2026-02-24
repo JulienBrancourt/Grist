@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gantt par Site</title>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #0f1117;
+    --surface: #181c27;
+    --border: #2a2f3d;
+    --text: #e8eaf0;
+    --text-muted: #6b7280;
+    --accent: #4f8ef7;
+    --row-h: 52px;
+    --col-w: 44px;
+    --label-w: 140px;
+    --header-h: 48px;
+
+    --color-0: #4f8ef7;
+    --color-1: #f7794f;
+    --color-2: #4ff7a0;
+    --color-3: #f7d14f;
+    --color-4: #c44ff7;
+    --color-5: #4ff7e8;
+    --color-6: #f74f91;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #toolbar {
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  #toolbar h1 {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .nav-btn {
+    background: var(--border);
+    border: none;
+    color: var(--text);
+    padding: 5px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: 'DM Mono', monospace;
+    transition: background 0.15s;
+    margin-left: auto;
+  }
+  .nav-btn:first-of-type { margin-left: auto; }
+  .nav-btn + .nav-btn { margin-left: 4px; }
+  .nav-btn:hover { background: var(--accent); }
+
+  #period-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  #gantt-wrapper {
+    flex: 1;
+    overflow: auto;
+    position: relative;
+  }
+
+  #gantt {
+    display: grid;
+    min-width: max-content;
+  }
+
+  /* Header row */
+  .g-header-row {
+    display: contents;
+  }
+
+  .g-corner {
+    position: sticky;
+    left: 0;
+    top: 0;
+    z-index: 30;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    width: var(--label-w);
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .g-date-cell {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    width: var(--col-w);
+    height: var(--header-h);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .g-date-cell .day-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .g-date-cell .day-name {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .g-date-cell.today {
+    background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  }
+  .g-date-cell.today .day-num { color: var(--accent); }
+  .g-date-cell.weekend { background: color-mix(in srgb, #fff 3%, var(--surface)); }
+  .g-date-cell.weekend .day-num { color: var(--text-muted); }
+
+  /* Site rows */
+  .g-site-label {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    width: var(--label-w);
+    height: var(--row-h);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .g-day-cell {
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    width: var(--col-w);
+    height: var(--row-h);
+    position: relative;
+    background: var(--bg);
+  }
+  .g-day-cell.weekend { background: color-mix(in srgb, #fff 2%, var(--bg)); }
+  .g-day-cell.today { background: color-mix(in srgb, var(--accent) 5%, var(--bg)); }
+
+  /* Event bars */
+  .g-event {
+    position: absolute;
+    top: 8px;
+    height: calc(var(--row-h) - 16px);
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 5;
+    cursor: default;
+    letter-spacing: 0.02em;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    transition: filter 0.15s, transform 0.1s;
+  }
+  .g-event:hover {
+    filter: brightness(1.15);
+    transform: scaleY(1.05);
+    z-index: 15;
+  }
+
+  /* Tooltip */
+  .g-event[title]:hover::after {
+    content: attr(title);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    background: #1e2330;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text);
+    white-space: nowrap;
+    z-index: 100;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+
+  #empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #empty::before {
+    content: '⬡';
+    font-size: 32px;
+    opacity: 0.3;
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>Gantt — Sites</h1>
+  <button class="nav-btn" id="btn-prev">◀ Préc.</button>
+  <span id="period-label">—</span>
+  <button class="nav-btn" id="btn-next">Suiv. ▶</button>
+  <button class="nav-btn" id="btn-today" style="margin-left:4px">Aujourd'hui</button>
+</div>
+
+<div id="gantt-wrapper">
+  <div id="gantt"></div>
+  <div id="empty" style="display:none">Aucune donnée à afficher</div>
+</div>
+
+<script>
+const DAYS_SHOWN = 30;
+const DAY_NAMES = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+const COLORS = ['--color-0','--color-1','--color-2','--color-3','--color-4','--color-5','--color-6'];
+
+let records = [];
+let viewStart = new Date(); // start of current window
+viewStart.setHours(0,0,0,0);
+
+// Navigate
+document.getElementById('btn-prev').onclick = () => { offsetDays(-DAYS_SHOWN); };
+document.getElementById('btn-next').onclick = () => { offsetDays(DAYS_SHOWN); };
+document.getElementById('btn-today').onclick = () => {
+  viewStart = new Date(); viewStart.setHours(0,0,0,0); render();
+};
+
+function offsetDays(n) {
+  viewStart = new Date(viewStart.getTime() + n * 86400000);
+  render();
+}
+
+function toDate(val) {
+  if (!val) return null;
+  // Grist dates may be epoch seconds (number) or ISO strings
+  if (typeof val === 'number') return new Date(val * 1000);
+  return new Date(val);
+}
+
+function normalizeDate(d) {
+  const out = new Date(d);
+  out.setHours(0,0,0,0);
+  return out;
+}
+
+function render() {
+  const gantt = document.getElementById('gantt');
+  const empty = document.getElementById('empty');
+  gantt.innerHTML = '';
+
+  if (!records.length) {
+    empty.style.display = 'flex';
+    return;
+  }
+  empty.style.display = 'none';
+
+  const viewEnd = new Date(viewStart.getTime() + DAYS_SHOWN * 86400000);
+
+  // Update label
+  const fmt = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
+  document.getElementById('period-label').textContent = `${fmt(viewStart)} → ${fmt(new Date(viewEnd.getTime() - 86400000))}`;
+
+  // Build days array
+  const days = [];
+  for (let i = 0; i < DAYS_SHOWN; i++) {
+    days.push(new Date(viewStart.getTime() + i * 86400000));
+  }
+
+  // Collect sites
+  const sitesSet = new Set();
+  records.forEach(r => r.Site && sitesSet.add(String(r.Site)));
+  const sites = [...sitesSet].sort();
+
+  // Color map per intitulé
+  const intituleColors = {};
+  let colorIdx = 0;
+
+  // Grid template
+  const totalCols = 1 + DAYS_SHOWN; // label + days
+  gantt.style.gridTemplateColumns = `${getComputedStyle(document.documentElement).getPropertyValue('--label-w').trim()} repeat(${DAYS_SHOWN}, ${getComputedStyle(document.documentElement).getPropertyValue('--col-w').trim()})`;
+
+  const today = normalizeDate(new Date());
+
+  // Header row
+  // Corner
+  const corner = document.createElement('div');
+  corner.className = 'g-corner';
+  corner.textContent = 'Site';
+  gantt.appendChild(corner);
+
+  days.forEach(day => {
+    const cell = document.createElement('div');
+    const dow = day.getDay();
+    const isWeekend = dow === 0 || dow === 6;
+    const isToday = normalizeDate(day).getTime() === today.getTime();
+    cell.className = 'g-date-cell' + (isWeekend ? ' weekend' : '') + (isToday ? ' today' : '');
+    cell.innerHTML = `<span class="day-num">${day.getDate()}</span><span class="day-name">${DAY_NAMES[dow]}</span>`;
+    gantt.appendChild(cell);
+  });
+
+  // Site rows
+  sites.forEach(site => {
+    // Label
+    const label = document.createElement('div');
+    label.className = 'g-site-label';
+    label.textContent = site;
+    label.title = site;
+    gantt.appendChild(label);
+
+    // Day cells for this row — we need a container per row
+    // We use a wrapper approach: put all day cells in a row container relative to grid
+    const dayCells = [];
+    days.forEach((day, i) => {
+      const cell = document.createElement('div');
+      const dow = day.getDay();
+      const isWeekend = dow === 0 || dow === 6;
+      const isToday = normalizeDate(day).getTime() === today.getTime();
+      cell.className = 'g-day-cell' + (isWeekend ? ' weekend' : '') + (isToday ? ' today' : '');
+      cell.dataset.idx = i;
+      gantt.appendChild(cell);
+      dayCells.push(cell);
+    });
+
+    // Now place events for this site
+    const siteRecords = records.filter(r => String(r.Site) === site);
+
+    siteRecords.forEach(r => {
+      const start = normalizeDate(toDate(r['Date de début'] ?? r.DateDebut ?? r['date_debut']));
+      const end = normalizeDate(toDate(r['Date de fin'] ?? r.DateFin ?? r['date_fin']));
+      if (!start || !end) return;
+
+      // Clamp to view
+      const clampStart = start < viewStart ? viewStart : start;
+      const clampEnd = end >= viewEnd ? new Date(viewEnd.getTime() - 86400000) : end;
+
+      if (clampStart > clampEnd) return;
+
+      const startIdx = Math.round((clampStart - viewStart) / 86400000);
+      const endIdx = Math.round((clampEnd - viewStart) / 86400000);
+      if (startIdx >= DAYS_SHOWN || endIdx < 0) return;
+
+      const intitule = String(r.Intitulé ?? r.Intitule ?? '');
+      if (!(intitule in intituleColors)) {
+        intituleColors[intitule] = COLORS[colorIdx % COLORS.length];
+        colorIdx++;
+      }
+      const colorVar = intituleColors[intitule];
+
+      // Attach event to the first visible cell
+      const anchorCell = dayCells[startIdx];
+      if (!anchorCell) return;
+
+      const colW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--col-w'));
+      const span = endIdx - startIdx + 1;
+
+      const bar = document.createElement('div');
+      bar.className = 'g-event';
+      bar.style.left = '2px';
+      bar.style.width = `calc(${span} * var(--col-w) - 4px)`;
+      bar.style.background = `color-mix(in srgb, var(${colorVar}) 80%, transparent)`;
+      bar.style.color = '#0f1117';
+      bar.textContent = intitule;
+      bar.title = `${intitule}${r.Salle ? ' · ' + r.Salle : ''}\n${start.toLocaleDateString('fr-FR')} → ${end.toLocaleDateString('fr-FR')}`;
+
+      anchorCell.style.position = 'relative';
+      anchorCell.appendChild(bar);
+    });
+  });
+}
+
+// Grist integration
+function mapRecord(record) {
+  // Try to auto-detect column names (case-insensitive)
+  const out = {};
+  const map = {
+    'Site': ['site'],
+    'Salle': ['salle', 'room'],
+    'Intitulé': ['intitulé', 'intitule', 'titre', 'title', 'name', 'nom'],
+    'Date de début': ['date de début', 'date_debut', 'datedebut', 'start', 'début'],
+    'Date de fin': ['date de fin', 'date_fin', 'datefin', 'end', 'fin'],
+  };
+  const keys = Object.keys(record);
+  for (const [canonical, aliases] of Object.entries(map)) {
+    const found = keys.find(k => aliases.includes(k.toLowerCase()));
+    out[canonical] = found ? record[found] : record[canonical] ?? null;
+  }
+  return out;
+}
+
+if (typeof grist !== 'undefined') {
+  grist.ready({ requiredAccess: 'read table' });
+  grist.onRecords(data => {
+    records = data.map(mapRecord);
+    render();
+  });
+} else {
+  // Demo data for standalone preview
+  const base = new Date();
+  base.setHours(0,0,0,0);
+  const d = (offset) => Math.floor((base.getTime() / 1000) + offset * 86400);
+  records = [
+    { 'Site': 'Paris', 'Salle': 'A1', 'Intitulé': 'Conférence IA', 'Date de début': d(-2), 'Date de fin': d(3) },
+    { 'Site': 'Paris', 'Salle': 'B2', 'Intitulé': 'Formation UX', 'Date de début': d(5), 'Date de fin': d(8) },
+    { 'Site': 'Lyon', 'Salle': 'C1', 'Intitulé': 'Workshop Agile', 'Date de début': d(0), 'Date de fin': d(4) },
+    { 'Site': 'Lyon', 'Salle': 'C3', 'Intitulé': 'Séminaire RH', 'Date de début': d(7), 'Date de fin': d(12) },
+    { 'Site': 'Bordeaux', 'Salle': 'D1', 'Intitulé': 'Conférence IA', 'Date de début': d(1), 'Date de fin': d(6) },
+    { 'Site': 'Bordeaux', 'Salle': 'D2', 'Intitulé': 'Atelier Design', 'Date de début': d(10), 'Date de fin': d(15) },
+    { 'Site': 'Nantes', 'Salle': 'E1', 'Intitulé': 'Formation UX', 'Date de début': d(-1), 'Date de fin': d(2) },
+  ];
+  render();
+}
+</script>
+</body>
+</html>
